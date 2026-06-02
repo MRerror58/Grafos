@@ -16,3 +16,5 @@ For now, the project can draw and save graphs. The code includes AI-assisted exp
 9. Write a README.md explaining the project and chosen graph representation. ✓
 
 The project went super excellent, everything was documented everywhere and everything was translated into English.
+
+Change for create a pull request
