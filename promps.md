@@ -253,3 +253,17 @@ Requisitos específicos:
    - Cómo planeas conectar importación/exportación sin romper lo existente.
 
 Luego implementa los cambios.
+
+**Promt 7**
+13/07/2026
+11:47am
+
+Este promt fue para las implenetaciones iniciales, luego fue completamente revisado a mano cada linea de codigo escrita y correjida si es nesesario apropidamente, ademas de claramente una aclaracion extra en los comentarios echos por la AI:
+
+Usa el mismo sistema que se usa para saber si el grafo es 
+Dirigido, simple o completo para, de la misma forma, dar informacion sobre si el grafo es:
+ - Grafo es un grafo acíclico dirigido (DAG).
+ - Grafo es un árbol.
+ - Grafo es un bosque.
+
+Todas las funciones que se encarguen de validar estas propiedades deben estar en "requerimientos.js". Tambien debes estar documentadas como todo el resto del codigo.

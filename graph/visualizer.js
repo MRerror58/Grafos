@@ -473,9 +473,8 @@ const Visualizer = (() => {
 
         // --- Run graph classification functions from requerimientos.js ---
         // Detect if the graph is Simple or Multigraph.
-        // Returns: true = NOT simple (multigraph), false = simple graph.
-        const isNotSimple = Requerimientos.detectGraphSimplicity(nodes, edges, data.type);
-        const isSimple = !isNotSimple;
+        // Returns: true = simple graph, false = NOT simple (multigraph).
+        const isSimple = Requerimientos.detectGraphSimplicity(nodes, edges, data.type);
         document.getElementById('val-simple-result').textContent = isSimple ? '✓' : 'x';
 
         // Detect if the graph is Complete or Not complete.
@@ -487,6 +486,18 @@ const Visualizer = (() => {
         // Directed / Not directed (stored as a Yes/No style "✓/x").
         const isDirected = data.type === 'directed';
         document.getElementById('val-directed-result').textContent = isDirected ? '✓' : 'x';
+
+        // Detect if the graph is a DAG (Directed Acyclic Graph).
+        const isDAG = Requerimientos.detectDAG(nodes, edges);
+        document.getElementById('val-dag-result').textContent = isDAG ? '✓' : 'x';
+
+        // Detect if the graph is a Tree.
+        const isTree = Requerimientos.detectTree(nodes, edges, data.type);
+        document.getElementById('val-tree-result').textContent = isTree ? '✓' : 'x';
+
+        // Detect if the graph is a Forest.
+        const isForest = Requerimientos.detectForest(nodes, edges, data.type);
+        document.getElementById('val-forest-result').textContent = isForest ? '✓' : 'x';
 
         // Resets the camera.
         scale = 1;
@@ -677,7 +688,7 @@ const Visualizer = (() => {
         if (isWeighted) {
             // Sum the numeric weights of all edges associated with the node.
             const sumOfWeights = incidentEdges.reduce((sum, e) => sum + (parseFloat(e.weight) || 0), 0);
-            
+
             if (isDirected) {
                 // If directed, also split the sum into incoming and outgoing weights.
                 const incomingWeight = incomingEdges.reduce((sum, e) => sum + (parseFloat(e.weight) || 0), 0);

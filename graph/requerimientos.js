@@ -148,14 +148,21 @@ const Requerimientos = (() => { //Note: this search the nothe what u wrote.
      *  - A simple graph has no self-loops and no parallel edges.
      *  - A multigraph allows self-loops or parallel edges (or both).
      */
-    function detectGraphSimplicity(graph) {
+    function detectGraphSimplicity(nodesOrGraph, edges, graphType) {
+        let nodes, actualEdges, actualType;
 
-        const nodes = graph.nodes;
-        const edges = graph.edges;
-        const graphType = graph.type;
+        if (nodesOrGraph && !Array.isArray(nodesOrGraph) && typeof nodesOrGraph === 'object') {
+            nodes = nodesOrGraph.nodes;
+            actualEdges = nodesOrGraph.edges;
+            actualType = nodesOrGraph.type;
+        } else {
+            nodes = nodesOrGraph;
+            actualEdges = edges;
+            actualType = graphType;
+        }
 
         // --- BASIC VALIDATION ---
-        if (!Array.isArray(nodes) || !Array.isArray(edges)) {
+        if (!Array.isArray(nodes) || !Array.isArray(actualEdges)) {
             return false;
         }
 
@@ -164,7 +171,7 @@ const Requerimientos = (() => { //Note: this search the nothe what u wrote.
         const seenEdges = new Set();
 
         // --- SCAN EVERY EDGE ---
-        for (const edge of edges) {
+        for (const edge of actualEdges) {
 
             const from = String(edge.from);
             const to = String(edge.to);
@@ -176,7 +183,7 @@ const Requerimientos = (() => { //Note: this search the nothe what u wrote.
             let edgeKey;
 
             // --- DIRECTED GRAPH ---
-            if (graphType === 'directed') {
+            if (actualType === 'directed') {
 
                 // In directed graphs, direction matters.
                 // A->B and B->A are different edges.
@@ -185,7 +192,7 @@ const Requerimientos = (() => { //Note: this search the nothe what u wrote.
             }
 
             // --- UNDIRECTED GRAPH ---
-            else if (graphType === 'undirected') {
+            else if (actualType === 'undirected') {
 
                 // In undirected graphs, direction does not matter.
                 // A-B and B-A must generate the same key.
@@ -350,12 +357,257 @@ const Requerimientos = (() => { //Note: this search the nothe what u wrote.
         return 'Complete graph';
     }
 
+    // ===== 3.1 HELPER FUNCTIONS FOR CYCLE DETECTION AND CONNECTIVITY =====
+
+    /**
+     * Function: hasDirectedCycle
+     * What does it receive?:
+     *  - nodes (array): List of node objects.
+     *  - edges (array): List of edge objects.
+     * What does it do?:
+     *  Detects if there is a directed cycle in the graph using DFS and a recursion stack.
+     * What does it return?:
+     *  A boolean (true if a cycle is found, false otherwise).
+     */
+    function hasDirectedCycle(nodes, edges) { //Note: this is for directed graphs
+        const adj = {};
+        for (const node of nodes) { //Note: ID of nodes
+            adj[node.id] = [];
+        }
+        for (const edge of edges) { //Note: ID of edges
+            const from = String(edge.from);
+            const to = String(edge.to);
+            if (adj[from] && adj[to]) {
+                adj[from].push(to);
+            }
+        }
+
+        const visited = new Set();
+        const recStack = new Set();
+
+        function dfs(nodeId) { //Note: validation of cycle
+            visited.add(nodeId);
+            recStack.add(nodeId);
+
+            const neighbors = adj[nodeId] || [];
+            for (const neighbor of neighbors) {
+                if (recStack.has(neighbor)) {
+                    return true;
+                }
+                if (!visited.has(neighbor)) {
+                    if (dfs(neighbor)) {
+                        return true;
+                    }
+                }
+            }
+
+            recStack.delete(nodeId);
+            return false;
+        }
+
+        for (const node of nodes) {
+            const nodeId = String(node.id);
+            if (!visited.has(nodeId)) {
+                if (dfs(nodeId)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Function: hasUndirectedCycle
+     * What does it receive?:
+     *  - nodes (array): List of node objects.
+     *  - edges (array): List of edge objects.
+     *  - graphType (string): Graph type ('directed' or 'undirected').
+     * What does it do?:
+     *  Detects if there is an undirected cycle in the graph.
+     *  It treats all edges as undirected. If the graph is not simple (has self-loops or parallel edges),
+     *  it automatically has an undirected cycle. Otherwise, it uses DFS to detect cycles of length >= 3.
+     * What does it return?:
+     *  A boolean (true if a cycle is found, false otherwise).
+     */
+    function hasUndirectedCycle(nodes, edges, graphType) { //Note: dect de cycle
+        // If the graph is not simple, it contains cycles (either self-loops or parallel edges).
+        if (!detectGraphSimplicity(nodes, edges, graphType)) {
+            return true;
+        }
+
+        const adj = {};
+        for (const node of nodes) {
+            adj[node.id] = [];
+        }
+        for (const edge of edges) {
+            const from = String(edge.from);
+            const to = String(edge.to);
+            if (adj[from] && adj[to]) {
+                if (!adj[from].includes(to)) adj[from].push(to);
+                if (!adj[to].includes(from)) adj[to].push(from);
+            }
+        }
+
+        const visited = new Set();
+
+        // Standard DFS for cycle detection in undirected graph
+        function dfs(nodeId, parentId) {//Note: for all graph, detect one cycle
+            visited.add(nodeId);
+
+            const neighbors = adj[nodeId] || [];
+            for (const neighbor of neighbors) {
+                if (neighbor === parentId) {
+                    continue;
+                }
+                if (visited.has(neighbor)) {
+                    return true;
+                }
+                if (dfs(neighbor, nodeId)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        for (const node of nodes) { //Note: onte to one node, detect the cycle
+            const nodeId = String(node.id);
+            if (!visited.has(nodeId)) {
+                if (dfs(nodeId, null)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Function: isConnected
+     * What does it receive?:
+     *  - nodes (array): List of node objects.
+     *  - edges (array): List of edge objects.
+     * What does it do?:
+     *  Checks if the graph is connected, treating all edges as undirected.
+     * What does it return?:
+     *  A boolean (true if connected, false otherwise).
+     */
+    function isConnected(nodes, edges) { //Note: detect connections
+        if (nodes.length <= 1) {
+            return true; //Note: exeption case
+        }
+
+        const adj = {};
+        for (const node of nodes) {
+            adj[node.id] = [];
+        }
+        for (const edge of edges) {
+            const from = String(edge.from);
+            const to = String(edge.to);
+            if (adj[from] && adj[to]) {
+                adj[from].push(to);
+                adj[to].push(from);
+            }
+        }
+
+        const visited = new Set();
+        const startNode = String(nodes[0].id);
+
+        function dfs(nodeId) {
+            visited.add(nodeId);
+            const neighbors = adj[nodeId] || [];
+            for (const neighbor of neighbors) {
+                if (!visited.has(neighbor)) {
+                    dfs(neighbor);
+                }
+            }
+        }
+
+        dfs(startNode);
+
+        return visited.size === nodes.length;
+    }
+
+    // ===== 3.2 MAIN CLASSIFICATION FUNCTIONS =====
+
+    /**
+     * Function: detectDAG
+     * What does it receive?:
+     *  - nodes (array): List of node objects.
+     *  - edges (array): List of edge objects.
+     *  - graphType (string): Either 'directed' or 'undirected'.
+     * What does it do?:
+     *  Determines if the graph is a Directed Acyclic Graph (DAG).
+     *  To be a DAG, the graph must be directed and have no directed cycles.
+     * What does it return?:
+     *  A boolean (true if it is a DAG, false otherwise).
+     */
+    function detectDAG(nodes, edges) { //Note: inverted of cycle XD
+        return !hasDirectedCycle(nodes, edges);
+    }
+
+    /**
+     * Function: detectTree
+     * What does it receive?:
+     *  - nodes (array): List of node objects.
+     *  - edges (array): List of edge objects.
+     *  - graphType (string): Either 'directed' or 'undirected'.
+     * What does it do?:
+     *  Determines if the graph is a Tree.
+     *  To be a tree, a graph must be simple (no loops or parallel edges),
+     *  connected (treating all edges as undirected), acyclic (no undirected cycles),
+     *  and contain at least one node.
+     * What does it return?:
+     *  A boolean (true if it is a tree, false otherwise).
+     */
+    function detectTree(nodes, edges, graphType) { //Note: conditions of is tree or not xd
+        if (nodes.length === 0) {
+            return false;
+        }
+        // A tree must be simple (no self-loops or parallel edges)
+        if (!detectGraphSimplicity(nodes, edges, graphType)) {
+            return false;
+        }
+        // A tree must be connected
+        if (!isConnected(nodes, edges)) {
+            return false;
+        }
+        // A tree must be acyclic (no undirected cycles)
+        return !hasUndirectedCycle(nodes, edges, graphType);
+    }
+
+    /**
+     * Function: detectForest
+     * What does it receive?:
+     *  - nodes (array): List of node objects.
+     *  - edges (array): List of edge objects.
+     *  - graphType (string): Either 'directed' or 'undirected'.
+     * What does it do?:
+     *  Determines if the graph is a Forest.
+     *  To be a forest, a graph must be simple (no loops or parallel edges)
+     *  and acyclic (no undirected cycles).
+     * What does it return?:
+     *  A boolean (true if it is a forest, false otherwise).
+     */
+    function detectForest(nodes, edges, graphType) { //Note: same of tree but whit a one less condition
+        // A forest must be simple (no self-loops or parallel edges)
+        if (!detectGraphSimplicity(nodes, edges, graphType)) {
+            return false;
+        }
+        // A forest must be acyclic (no undirected cycles)
+        return !hasUndirectedCycle(nodes, edges, graphType);
+    }
+
     // ===== 4. TXT IMPORT / EXPORT =====
 
     /**
      * Function: initTxtEvents
      * What does it do?: Connects the import and export buttons to their corresponding logic.
      * What does it return?: Nothing.
+     */
+
+    /**
+     * IMPORTANTE → Si eres el que esta revisando el codigo, no leas esta funcion "initTxtEvents"
+     * Esta funcion solo es para hacer visible lo que revisate antes, por lo que, a menos que
+     * desees saber como funciona algo visual sobre JS y html juntos, no hace falte que lo leas.
      */
     function initTxtEvents() {
         const importBtn = document.getElementById('btn-import-txt');
@@ -471,6 +723,9 @@ const Requerimientos = (() => { //Note: this search the nothe what u wrote.
         initSearchEvents,
         detectGraphSimplicity,
         detectGraphCompleteness,
+        detectDAG,
+        detectTree,
+        detectForest,
         initTxtEvents,
         importGraphFromTxt,
         exportGraphToTxt
