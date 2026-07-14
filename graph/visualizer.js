@@ -25,6 +25,15 @@ const Visualizer = (() => {
     // Visual options.
     let showLabels = true;        // Show/hide node names.
     let showWeights = true;       // Show/hide edge numbers.
+    let showChromaticColoring = false; // Temporarily replaces visual node colors.
+    let chromaticSolution = null; // Exact solution for the currently loaded graph.
+
+    // Deterministic base colors chosen to remain distinguishable on the dark canvas.
+    const CHROMATIC_COLORS = [
+        '#6C63FF', '#00D4AA', '#FF6B9D', '#FFB347',
+        '#60A5FA', '#F472B6', '#34D399', '#FB923C',
+        '#A78BFA', '#22D3EE', '#FACC15', '#F87171'
+    ];
 
     // Physics animation.
     let animFrame = null;         // Animation reference so it can be stopped.
@@ -110,8 +119,58 @@ const Visualizer = (() => {
             this.classList.toggle('active', showWeights);
             render();
         });
+        document.getElementById('btn-toggle-chromatic').addEventListener('click', function () {
+            if (this.disabled || !chromaticSolution) return;
+
+            showChromaticColoring = !showChromaticColoring;
+            this.classList.toggle('active', showChromaticColoring);
+            applyNodeColors();
+            render();
+        });
         // Button to manually close the floating info card
         document.getElementById('btn-close-context').addEventListener('click', hideContextCard);
+    }
+
+    /** Converts an HSL color to hexadecimal for color indices beyond the base palette. */
+    function hslToHex(hue, saturation, lightness) {
+        const s = saturation / 100;
+        const l = lightness / 100;
+        const chroma = (1 - Math.abs(2 * l - 1)) * s;
+        const section = hue / 60;
+        const second = chroma * (1 - Math.abs(section % 2 - 1));
+        const match = l - chroma / 2;
+        let red = 0, green = 0, blue = 0;
+
+        if (section < 1) [red, green] = [chroma, second];
+        else if (section < 2) [red, green] = [second, chroma];
+        else if (section < 3) [green, blue] = [chroma, second];
+        else if (section < 4) [green, blue] = [second, chroma];
+        else if (section < 5) [red, blue] = [second, chroma];
+        else [red, blue] = [chroma, second];
+
+        return '#' + [red, green, blue].map(channel =>
+            Math.round((channel + match) * 255).toString(16).padStart(2, '0')
+        ).join('').toUpperCase();
+    }
+
+    /** Returns a stable visual color for a chromatic color index. */
+    function getChromaticColor(colorIndex) {
+        if (colorIndex < CHROMATIC_COLORS.length) {
+            return CHROMATIC_COLORS[colorIndex];
+        }
+
+        // The golden-angle step distributes additional colors around the hue wheel.
+        return hslToHex((colorIndex * 137.508) % 360, 72, 58);
+    }
+
+    /** Applies either the temporary chromatic colors or each visual node's original color. */
+    function applyNodeColors() {
+        nodes.forEach(node => {
+            const colorIndex = chromaticSolution?.coloring[node.id];
+            node.color = showChromaticColoring && colorIndex !== undefined
+                ? getChromaticColor(colorIndex)
+                : node.originalColor;
+        });
     }
 
     /**
@@ -449,6 +508,7 @@ const Visualizer = (() => {
             label: n.label,
             // If a node has no color, assign one from the base palette cyclically.
             color: n.color || GraphCanvas.DEFAULT_COLORS[i % GraphCanvas.DEFAULT_COLORS.length],
+            originalColor: n.color || GraphCanvas.DEFAULT_COLORS[i % GraphCanvas.DEFAULT_COLORS.length],
             x: 0, y: 0, vx: 0, vy: 0, fixed: false
         }));
 
@@ -499,6 +559,20 @@ const Visualizer = (() => {
         const isForest = Requerimientos.detectForest(nodes, edges, data.type);
         document.getElementById('val-forest-result').textContent = isForest ? '✓' : 'x';
 
+        // Calculate the exact conventional vertex chromatic number.
+        // A self-loop makes a proper coloring impossible, represented by null.
+        chromaticSolution = Requerimientos.calculateChromaticColoring(nodes, edges);
+        const chromaticNumber = chromaticSolution.number;
+        document.getElementById('val-chromatic-number').textContent =
+            chromaticNumber === null ? 'No definido' : chromaticNumber;
+
+        // Every loaded graph starts with its stored colors and its own fresh solution.
+        showChromaticColoring = false;
+        const chromaticButton = document.getElementById('btn-toggle-chromatic');
+        chromaticButton.classList.remove('active');
+        chromaticButton.disabled = chromaticNumber === null || nodes.length === 0;
+        applyNodeColors();
+
         // Resets the camera.
         scale = 1;
         offsetX = 0;
@@ -519,6 +593,11 @@ const Visualizer = (() => {
         nodes = [];
         edges = [];
         graphData = null;
+        chromaticSolution = null;
+        showChromaticColoring = false;
+        const chromaticButton = document.getElementById('btn-toggle-chromatic');
+        chromaticButton.classList.remove('active');
+        chromaticButton.disabled = true;
         const cw = canvas.width / GraphCanvas.getPixelRatio();
         const ch = canvas.height / GraphCanvas.getPixelRatio();
         ctx.clearRect(0, 0, cw, ch); // guia-js.md

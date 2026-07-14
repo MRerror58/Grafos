@@ -596,6 +596,165 @@ const Requerimientos = (() => { //Note: this search the nothe what u wrote.
         return !hasUndirectedCycle(nodes, edges, graphType);
     }
 
+    // ===== 3.3 CHROMATIC NUMBER =====
+
+    /**
+     * Function: calculateChromaticColoring
+     * What does it receive?:
+     *  - nodes (array): List of node objects in the graph.
+     *  - edges (array): List of edge objects in the graph.
+     * What does it do?:
+     *  Calculates the exact chromatic number using the DSATUR strategy with
+     *  backtracking and pruning. Edge direction, weights, and duplicate edges do
+     *  not affect vertex coloring, so every connection is treated as one
+     *  undirected adjacency.
+     * What does it return?: An object with:
+     *  - number: Minimum amount of colors required, 0 for an empty graph, or null
+     *    when a self-loop makes proper coloring impossible.
+     *  - coloring: Object that maps each node ID to its zero-based color index.
+     */
+    function calculateChromaticColoring(nodes, edges) {
+        if (!Array.isArray(nodes) || !Array.isArray(edges)) {
+            return { number: null, coloring: {} };
+        }
+
+        // Use string IDs consistently, as the other graph algorithms do.
+        const nodeIds = [...new Set(nodes.map(node => String(node.id)))];
+        if (nodeIds.length === 0) {
+            return { number: 0, coloring: {} };
+        }
+
+        // A Set for every vertex removes parallel and reciprocal duplicate edges.
+        const adjacency = new Map(nodeIds.map(id => [id, new Set()]));
+
+        for (const edge of edges) {
+            const from = String(edge.from);
+            const to = String(edge.to);
+
+            // Ignore connections whose endpoints do not belong to the graph.
+            if (!adjacency.has(from) || !adjacency.has(to)) {
+                continue;
+            }
+
+            if (from === to) {
+                return { number: null, coloring: {} };
+            }
+
+            // Direction and weight do not affect the conventional chromatic number.
+            adjacency.get(from).add(to);
+            adjacency.get(to).add(from);
+        }
+
+        /** Selects the uncolored vertex with highest saturation, breaking ties by degree. */
+        function selectVertex(colors) {
+            let selected = null;
+            let highestSaturation = -1;
+            let highestDegree = -1;
+
+            for (const id of nodeIds) {
+                if (colors.has(id)) continue;
+
+                const neighborColors = new Set();
+                for (const neighbor of adjacency.get(id)) {
+                    if (colors.has(neighbor)) {
+                        neighborColors.add(colors.get(neighbor));
+                    }
+                }
+
+                const saturation = neighborColors.size;
+                const degree = adjacency.get(id).size;
+                if (saturation > highestSaturation ||
+                    (saturation === highestSaturation && degree > highestDegree)) {
+                    selected = id;
+                    highestSaturation = saturation;
+                    highestDegree = degree;
+                }
+            }
+
+            return selected;
+        }
+
+        // First obtain a valid DSATUR greedy coloring to use as an upper bound.
+        const greedyColors = new Map();
+        let greedyColorCount = 0;
+
+        while (greedyColors.size < nodeIds.length) {
+            const vertex = selectVertex(greedyColors);
+            const forbiddenColors = new Set();
+
+            for (const neighbor of adjacency.get(vertex)) {
+                if (greedyColors.has(neighbor)) {
+                    forbiddenColors.add(greedyColors.get(neighbor));
+                }
+            }
+
+            let color = 0;
+            while (forbiddenColors.has(color)) color++;
+            greedyColors.set(vertex, color);
+            greedyColorCount = Math.max(greedyColorCount, color + 1);
+        }
+
+        let bestColorCount = greedyColorCount;
+        let bestColoring = new Map(greedyColors);
+        const colors = new Map();
+
+        /** Explores only colorings that can improve the current valid upper bound. */
+        function backtrack(usedColorCount) {
+            if (usedColorCount >= bestColorCount) return;
+
+            if (colors.size === nodeIds.length) {
+                bestColorCount = usedColorCount;
+                bestColoring = new Map(colors);
+                return;
+            }
+
+            const vertex = selectVertex(colors);
+            const forbiddenColors = new Set();
+            for (const neighbor of adjacency.get(vertex)) {
+                if (colors.has(neighbor)) {
+                    forbiddenColors.add(colors.get(neighbor));
+                }
+            }
+
+            // Try existing colors first to favor solutions with fewer colors.
+            for (let color = 0; color < usedColorCount; color++) {
+                if (forbiddenColors.has(color)) continue;
+
+                colors.set(vertex, color);
+                backtrack(usedColorCount);
+                colors.delete(vertex);
+            }
+
+            // All unused colors are symmetric, so only the next new color is needed.
+            if (usedColorCount + 1 < bestColorCount) {
+                colors.set(vertex, usedColorCount);
+                backtrack(usedColorCount + 1);
+                colors.delete(vertex);
+            }
+        }
+
+        // A one-color upper bound is already optimal for every non-empty graph.
+        if (bestColorCount > 1) {
+            backtrack(0);
+        }
+
+        return {
+            number: bestColorCount,
+            coloring: Object.fromEntries(bestColoring)
+        };
+    }
+
+    /**
+     * Function: calculateChromaticNumber
+     * What does it receive?: The graph nodes and edges.
+     * What does it do?: Preserves the original public API by reusing the complete
+     * chromatic solution and returning only its numeric result.
+     * What does it return?: The exact chromatic number, or null for a self-loop.
+     */
+    function calculateChromaticNumber(nodes, edges) {
+        return calculateChromaticColoring(nodes, edges).number;
+    }
+
     // ===== 4. TXT IMPORT / EXPORT =====
 
     /**
@@ -726,6 +885,8 @@ const Requerimientos = (() => { //Note: this search the nothe what u wrote.
         detectDAG,
         detectTree,
         detectForest,
+        calculateChromaticColoring,
+        calculateChromaticNumber,
         initTxtEvents,
         importGraphFromTxt,
         exportGraphToTxt
